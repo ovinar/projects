@@ -36,7 +36,23 @@ pannellum.viewer("panorama", {
    //   maxPitch: 75,
       showZoomCtrl: true
     });
-    
+async function nactiKeywords(url) {
+    const res = await fetch(url);
+    const text = await res.text();
+    const xmpMatch = text.match(/<x:xmpmeta[\s\S]*?<\/x:xmpmeta>/);
+    if (!xmpMatch) return [];
+
+    const xml = new DOMParser().parseFromString(xmpMatch[0], "text/xml");
+    const subject = xml.getElementsByTagName("dc:subject")[0];
+    if (!subject) return [];
+
+    return Array.from(subject.getElementsByTagName("rdf:li")).map(el => el.textContent);
+  }
+
+  nactiKeywords("kotel2-resple.jpg").then(tags => {
+    const box = document.getElementById("keywords");
+    box.textContent = tags.length ? tags.join(", ") : "Bez klíčových slov";
+  });    
   </script>
 </body>
 </html>
