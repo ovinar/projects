@@ -13,7 +13,7 @@
   <div id="panorama"></div>
   <script src="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js"></script>
   <script>
-    const params = new URLSearchParams(location.search);
+  /*  const params = new URLSearchParams(location.search);
     const img = params.get("img") || "kotel2-resple.jpg";
     pannellum.viewer("panorama", {
       type: "equirectangular",
@@ -21,7 +21,20 @@
       autoLoad: true,
       showZoomCtrl: true,
       compass: false
+    });*/
+pannellum.viewer("panorama", {
+      type: "equirectangular",
+      panorama: "kotel2-resple.jpg",
+      autoLoad: true,
+      hfov: 75,
+      minHfov: 50,
+      maxHfov: 100,
+      pitch: 0,
+      minPitch: -35,
+      maxPitch: 35,
+      showZoomCtrl: true
     });
+    
   </script>
 </body>
 </html>
