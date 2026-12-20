@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <title>Pano Test</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.css">
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: #3a3d42;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .pano-frame {
+      position: relative;
+      width: min(1280px, 100%);
+      height: min(78vh, 760px);
+      min-height: 420px;
+      border-radius: 16px;
+      overflow: hidden;
+      background: #181a1d;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+    }
+    #panorama {
+      width: 100%;
+      height: 100%;
+    }
+    .overlay-box {
+      position: absolute;
+      left: 14px;
+      background: rgba(0, 0, 0, 0.68);
+      color: #fff;
+      font: 12px monospace;
+      padding: 6px 10px;
+      border-radius: 8px;
+      z-index: 10;
+    }
+    #exif { bottom: 48px; }
+    #keywords { bottom: 14px; }
+    .nav-btn {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 20;
+      padding: 8px 12px;
+      font: 16px sans-serif;
+      background: rgba(0, 0, 0, 0.68);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    #prevPano { left: 14px; }
+    #nextPano { right: 14px; }
+  </style>
+</head>
+<body>
+  <div class="pano-frame">
+    <button id="prevPano" class="nav-btn" type="button">←</button>
+    <button id="nextPano" class="nav-btn" type="button">→</button>
+
+    <div id="panorama"></div>
+
+    <!-- exif info -->
+    <div id="exif" class="overlay-box"></div>
+    <!-- keywords info -->
+    <div id="keywords" class="overlay-box"></div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js"></script>
+  <script>
+    const panos = [
+      { src: "kotel2-resple.jpg", yaw: 0, pitch: 0, hfov: 75 },
+      { src: "dalsi-pano.jpg", yaw: 0, pitch: 0, hfov: 75 }
+    ];
+    let idx = 0;
+    let viewer = null;
+
+    function readAscii(view, offset, length) {
+      let out = "";
+      for (let i = 0; i < length; i++) {
+        const c = view.getUint8(offset + i);
+        if (c === 0) break;
+        out += String.fromCharCode(c);
+      }
+      return out.trim();
+    }
+
+    function parseExifMeta(buf) {
+      const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+      const out = { date: null, make: null, model: null };
+
+      let pos = 2;
+      while (pos + 4 < buf.length) {
+        if (buf[pos] !== 0xff) break;
+        const marker = buf[pos + 1];
+        const segLen = view.getUint16(pos + 2, false);
+        if (marker === 0xe1 && readAscii(view, pos + 4, 6) === "Exif") {
+          const tiffStart = pos + 10;
+          const endian = readAscii(view, tiffStart, 2);
+          const le = endian === "II";
+          const ifd0Offset = view.getUint32(tiffStart + 4, le);
+
+          const readIfd = (ifdRelOffset, target) => {
+            const base = tiffStart + ifdRelOffset;
+            if (base + 2 > buf.length) return;
+            const count = view.getUint16(base, le);
+            for (let i = 0; i < count; i++) {
+              const entry = base + 2 + i * 12;
+              if (entry + 12 > buf.length) break;
+              const tag = view.getUint16(entry, le);
+              const type = view.getUint16(entry + 2, le);
+              const num = view.getUint32(entry + 4, le);
+              const valOff = entry + 8;
+              const size = num * (type === 2 || type === 7 ? 1 : type === 3 ? 2 : 4);
+              const strOffset = size > 4 ? tiffStart + view.getUint32(valOff, le) : valOff;
+
+              if (type === 2 && strOffset + num <= buf.length) {
+                const val = readAscii(view, strOffset, num);
+                if (tag === 0x010f) out.make = val;
+                if (tag === 0x0110) out.model = val;
+                if (tag === 0x9003 || tag === 0x9004 || (tag === 0x0132 && !out.date)) {
+                  out.date = val;
+                }
+              }
+              if (target === "ifd0" && tag === 0x8769 && type === 4) {
+                readIfd(view.getUint32(valOff, le), "exif");
+              }
+            }
+          };
+
+          readIfd(ifd0Offset, "ifd0");
+          break;
+        }
+        pos += 2 + segLen;
+      }
+      return out;
+    }
+
+    async function nactiFotoMeta(url) {
+      const res = await fetch(url);
+      const buf = new Uint8Array(await res.arrayBuffer());
+      const exif = parseExifMeta(buf);
+
+      let datum = exif.date;
+      if (!datum) {
+        const text = new TextDecoder("utf-8", { fatal: false }).decode(buf);
+        const xmpDate = text.match(/<(?:photoshop:DateCreated|xmp:CreateDate)>([^<]+)</);
+        datum = xmpDate ? xmpDate[1].trim() : null;
+      }
+      if (!datum) {
+        datum = res.headers.get("last-modified") || "neznámé";
+      }
+
+      const box = document.getElementById("exif");
+      if (box) {
+        box.textContent = `Datum: ${datum}`;
+      }
+    }
+
+    async function nactiKeywords(url) {
+      const res = await fetch(url);
+      const buf = new Uint8Array(await res.arrayBuffer());
+      const tags = new Set();
+
+      const text = new TextDecoder("utf-8", { fatal: false }).decode(buf);
+      const xmpMatch = text.match(/<x:xmpmeta[\s\S]*?<\/x:xmpmeta>/);
+      if (xmpMatch) {
+        const xml = new DOMParser().parseFromString(xmpMatch[0], "application/xml");
+        for (const el of xml.getElementsByTagName("*")) {
+          if (el.localName === "subject") {
+            for (const li of el.getElementsByTagName("*")) {
+              if (li.localName === "li" && li.textContent?.trim()) {
+                tags.add(li.textContent.trim());
+              }
+            }
+          }
+        }
+      }
+
+      for (let i = 0; i < buf.length - 5; i++) {
+        if (buf[i] === 0x1c && buf[i + 1] === 0x02 && buf[i + 2] === 0x19) {
+          const len = (buf[i + 3] << 8) | buf[i + 4];
+          if (i + 5 + len <= buf.length) {
+            const kw = new TextDecoder("utf-8", { fatal: false })
+              .decode(buf.slice(i + 5, i + 5 + len))
+              .trim();
+            if (kw) tags.add(kw);
+          }
+        }
+      }
+
+      return Array.from(tags);
+    }
+
+    function nactiScenu(i) {
+      idx = (i + panos.length) % panos.length;
+      const p = panos[idx];
+
+      if (viewer) viewer.destroy();
+      viewer = pannellum.viewer("panorama", {
+        type: "equirectangular",
+        panorama: p.src,
+        autoLoad: true,
+        yaw: p.yaw,
+        pitch: p.pitch,
+        hfov: p.hfov,
+        showZoomCtrl: true
+      });
+
+      nactiKeywords(p.src).then(tags => {
+        const box = document.getElementById("keywords");
+        if (box) box.textContent = tags.length ? tags.join(", ") : "Bez klíčových slov";
+      });
+      nactiFotoMeta(p.src);
+    }
+
+    document.getElementById("prevPano").addEventListener("click", () => nactiScenu(idx - 1));
+    document.getElementById("nextPano").addEventListener("click", () => nactiScenu(idx + 1));
+
+    nactiScenu(0);
+  </script>
+</body>
+</html>
