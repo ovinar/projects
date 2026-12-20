@@ -127,8 +127,9 @@ async function nactiFotoMeta(url) {
   const kamera = [exif.make, exif.model].filter(Boolean).join(" ");
   const box = document.getElementById("exif");
   if (box) {
-   // box.textContent = kamera ? `Datum: ${datum} | ${kamera}` : `Datum: ${datum}`;   //toto je řetězec pro výstup
-     box.textContent = kamera ? `Datum: ${datum} ;   //toto je řetězec pro výstup
+   // box.textContent = kamera ? `Datum: ${datum} | ${kamera}` : `Datum: ${datum}`;   
+   box.textContent = kamera ? `Datum: ${datum} ;   
+   //toto je řetězec pro výstup
   }
 }
 
