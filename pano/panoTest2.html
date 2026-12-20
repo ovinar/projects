@@ -42,6 +42,8 @@ pannellum.viewer("panorama", {
    //   maxPitch: 75,
       showZoomCtrl: true
     });
+
+    //zobraz metadata:
 function readAscii(view, offset, length) {
   let out = "";
   for (let i = 0; i < length; i++) {
@@ -84,10 +86,12 @@ function parseExifMeta(buf) {
 
           if (type === 2 && strOffset + num <= buf.length) {
             const val = readAscii(view, strOffset, num);
-            if (tag === 0x010f) out.make = val;
-            if (tag === 0x0110) out.model = val;
+
+            //hledáme info v exifu:
+            if (tag === 0x010f) out.make = val; //výrobce
+            if (tag === 0x0110) out.model = val; //model
             if (tag === 0x9003 || tag === 0x9004 || (tag === 0x0132 && !out.date)) {
-              out.date = val;
+              out.date = val; //datum snímku
             }
           }
           if (target === "ifd0" && tag === 0x8769 && type === 4) {
@@ -103,7 +107,7 @@ function parseExifMeta(buf) {
   }
   return out;
 }
-   //zobraz metadata:
+   
 async function nactiFotoMeta(url) {
   const res = await fetch(url);
   const buf = new Uint8Array(await res.arrayBuffer());
@@ -123,7 +127,7 @@ async function nactiFotoMeta(url) {
   const box = document.getElementById("exif");
   if (box) {
 //    box.textContent = kamera ? `Datum: ${datum} | ${kamera}` : `Datum: ${datum}`;
-     box.textContent = kamera ? `Datum: ${datum};
+     box.textContent = `Datum: ${datum};
   }
 }
 
